@@ -22,6 +22,13 @@ const PROJECT = 'dddddddd-dddd-4ddd-8ddd-ddddddddddd1'
 const OTHER_PROJECT = 'dddddddd-dddd-4ddd-8ddd-ddddddddddd9'
 const TASK = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeee1'
 const TASK_2 = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeee2'
+const INPUT = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb1'
+const INPUT_WRITTEN = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb2'
+const OTHER_INPUT = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb9'
+const NOTE_TEAM = 'ffffffff-ffff-4fff-8fff-fffffffffff1'
+const NOTE_MINE = 'ffffffff-ffff-4fff-8fff-fffffffffff2'
+const NOTE_OTHERS = 'ffffffff-ffff-4fff-8fff-fffffffffff3'
+const NOTE_OTHER_ORG = 'ffffffff-ffff-4fff-8fff-fffffffffff9'
 const OTHER_TASK = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeee9'
 
 /** Jeton au bon format, distinct par nom. */
@@ -148,6 +155,28 @@ beforeEach(async () => {
     { id: crypto.randomUUID(), organization_id: ORG, project_id: PROJECT, title: 'Connexion', type: 'new_request', priority: 'high', status: 'validated', area: 'Compte', created_at: '2026-11-01T00:00:00Z' },
     { id: crypto.randomUUID(), organization_id: ORG, project_id: PROJECT, title: 'Ancien ticket', type: 'bug', priority: 'low', status: 'done', area: null, created_at: '2026-10-01T00:00:00Z' },
   ])
+  db.seed('inputs', [
+    {
+      id: INPUT, organization_id: ORG, project_id: PROJECT, kind: 'meeting', title: 'Réunion de cadrage', status: 'ready', created_by: MEMBRE,
+      raw_text: null, error_message: null, markers: [75], speaker_names: { '0': 'Maël' }, created_at: '2026-11-10T10:00:00Z', updated_at: '2026-11-10T11:00:00Z',
+      transcript: { provider: 'deepgram', language: 'fr', duration_seconds: 100, utterances: [
+        { speaker: 0, start: 0, end: 4, text: 'Bonjour à tous.' },
+        { speaker: 1, start: 65, end: 70, text: 'Le menu doit changer.' },
+      ] },
+    },
+    { id: INPUT_WRITTEN, organization_id: ORG, project_id: PROJECT, kind: 'written', title: 'Retour du client', status: 'ready', created_by: ADMIN, raw_text: 'x'.repeat(2500), transcript: null, error_message: null, markers: [], speaker_names: {}, created_at: '2026-11-15T10:00:00Z', updated_at: '2026-11-15T10:00:00Z' },
+    { id: OTHER_INPUT, organization_id: OTHER_ORG, project_id: OTHER_PROJECT, kind: 'written', title: 'Autre agence', status: 'ready', created_by: STRANGER, raw_text: 'secret', transcript: null, error_message: null, markers: [], speaker_names: {}, created_at: '2026-11-15T10:00:00Z', updated_at: '2026-11-15T10:00:00Z' },
+  ])
+  const note = (id: string, org: string, author: string, visibility: string, title: string, over: Record<string, unknown> = {}) => ({
+    id, organization_id: org, author_id: author, project_id: null, client_id: null, title, body: `Contenu de ${title}`, visibility, pinned: false,
+    created_at: '2026-11-01T00:00:00Z', updated_at: '2026-11-01T00:00:00Z', ...over,
+  })
+  db.seed('notes', [
+    note(NOTE_TEAM, ORG, ADMIN, 'team', 'Charte Ibé', { project_id: PROJECT }),
+    note(NOTE_MINE, ORG, MEMBRE, 'personal', 'Mon brouillon'),
+    note(NOTE_OTHERS, ORG, ADMIN, 'personal', 'Secret de Sacha'),
+    note(NOTE_OTHER_ORG, OTHER_ORG, STRANGER, 'team', 'Note autre agence'),
+  ])
   db.seed('quotes', [
     { id: crypto.randomUUID(), organization_id: ORG, client_id: CLIENT, project_id: PROJECT, number: '2026-012', title: 'App Ibé V1', status: 'accepted', total_ttc_cents: 600000, issue_date: '2026-10-01', created_at: '2026-10-01T00:00:00Z' },
     { id: crypto.randomUUID(), organization_id: OTHER_ORG, client_id: OTHER_CLIENT, project_id: OTHER_PROJECT, number: '2026-099', title: 'Ibé Autre', status: 'sent', total_ttc_cents: 100, issue_date: '2026-10-01', created_at: '2026-10-01T00:00:00Z' },
@@ -187,6 +216,80 @@ afterEach(() => {
   vi.useRealTimers()
   vi.restoreAllMocks()
   state.db = null
+})
+
+describe('entrées et notes', () => {
+  it('list_inputs : récentes d’abord, avec le nombre de tickets', async () => {
+    db.rows('tickets')[0]!.input_id = INPUT
+    const result = await call('list_inputs', { project_id: PROJECT })
+    const inputs = result.structuredContent!.inputs as { id: string; ticket_count: number }[]
+    expect(inputs.map((i) => i.id)).toEqual([INPUT_WRITTEN, INPUT])
+    expect(inputs[1]!.ticket_count).toBe(1)
+  })
+
+  it('get_input : transcription avec noms des voix, moments marqués, tickets', async () => {
+    db.rows('tickets')[0]!.input_id = INPUT
+    const result = await call('get_input', { input_id: INPUT })
+    const text = result.content[0]!.text
+    expect(text).toContain('[00:00] Maël : Bonjour à tous.')
+    expect(text).toContain('[01:05] Voix 2 : Le menu doit changer.')
+    expect(text).toContain('Moments marqués : 01:15')
+    expect(text).toContain('Connexion')
+    expect(result.structuredContent!.truncated).toBe(false)
+  })
+
+  it('get_input : transcription longue coupée, suite par offset', async () => {
+    const first = (await call('get_input', { input_id: INPUT_WRITTEN, max_chars: 1000 })).structuredContent!
+    expect(first.truncated).toBe(true)
+    expect(first.next_offset).toBe(1000)
+    expect(first.total_chars).toBe(2500)
+    const next = await call('get_input', { input_id: INPUT_WRITTEN, offset: 1000, max_chars: 5000 })
+    expect(next.structuredContent!.returned_chars).toBe(1500)
+    expect(next.structuredContent!.truncated).toBe(false)
+  })
+
+  it('finance et apporteur : pas d’accès aux entrées (RLS inputs_select)', async () => {
+    for (const token of [TOKENS.finance, TOKENS.apporteur]) {
+      expect(await toolNames(token)).not.toContain('get_input')
+      const response = await rpc('tools/call', { name: 'get_input', arguments: { input_id: INPUT } }, token)
+      expect(JSON.stringify(response)).not.toContain('Bonjour')
+    }
+    const refused = await rpc('tools/call', { name: 'list_inputs', arguments: { project_id: PROJECT } }, TOKENS.finance)
+    expect(refused.error !== undefined || (refused.result as unknown as ToolCallResult).isError === true).toBe(true)
+  })
+
+  it('une entrée ou un projet d’une autre organisation est introuvable', async () => {
+    expect((await call('get_input', { input_id: OTHER_INPUT })).isError).toBe(true)
+    expect((await call('list_inputs', { project_id: OTHER_PROJECT })).isError).toBe(true)
+  })
+
+  it('list_notes : notes d’équipe et siennes, jamais la note perso d’un autre ni d’une autre organisation', async () => {
+    const result = await call('list_notes')
+    const ids = (result.structuredContent!.notes as { id: string }[]).map((n) => n.id).sort()
+    expect(ids).toEqual([NOTE_TEAM, NOTE_MINE].sort())
+    expect(result.content[0]!.text).not.toContain('Secret de Sacha')
+    const admin = (await call('list_notes', {}, TOKENS.admin)).structuredContent!.notes as { id: string }[]
+    expect(admin.map((n) => n.id).sort()).toEqual([NOTE_TEAM, NOTE_OTHERS].sort())
+  })
+
+  it('list_notes : filtres projet et mots', async () => {
+    const byProject = (await call('list_notes', { project_id: PROJECT })).structuredContent!.notes as { id: string }[]
+    expect(byProject.map((n) => n.id)).toEqual([NOTE_TEAM])
+    const byQuery = (await call('list_notes', { query: 'brouillon' })).structuredContent!.notes as { id: string }[]
+    expect(byQuery.map((n) => n.id)).toEqual([NOTE_MINE])
+  })
+
+  it('get_note : note complète, introuvable si perso d’un autre ou d’une autre organisation', async () => {
+    const own = await call('get_note', { note_id: NOTE_MINE })
+    expect(own.content[0]!.text).toContain('Contenu de Mon brouillon')
+    expect((await call('get_note', { note_id: NOTE_OTHERS })).isError).toBe(true)
+    expect((await call('get_note', { note_id: NOTE_OTHER_ORG })).isError).toBe(true)
+    expect((await call('get_note', { note_id: NOTE_TEAM }, TOKENS.finance)).isError).toBeFalsy()
+  })
+
+  it('apporteur : pas d’accès aux notes', async () => {
+    expect(await toolNames(TOKENS.apporteur)).not.toContain('list_notes')
+  })
 })
 
 describe('transport', () => {
@@ -352,9 +455,25 @@ describe('droits par rôle', () => {
       'update_task',
       'finance_summary',
       'list_prospects',
+      'list_inputs',
+      'get_input',
+      'list_notes',
+      'get_note',
     ])
-    expect(await toolNames(TOKENS.membre)).toEqual(['search', 'list_projects', 'get_project', 'list_my_tasks', 'create_task', 'update_task', 'list_prospects'])
-    expect(await toolNames(TOKENS.finance)).toEqual(['search', 'list_projects', 'get_project', 'finance_summary'])
+    expect(await toolNames(TOKENS.membre)).toEqual([
+      'search',
+      'list_projects',
+      'get_project',
+      'list_my_tasks',
+      'create_task',
+      'update_task',
+      'list_prospects',
+      'list_inputs',
+      'get_input',
+      'list_notes',
+      'get_note',
+    ])
+    expect(await toolNames(TOKENS.finance)).toEqual(['search', 'list_projects', 'get_project', 'finance_summary', 'list_notes', 'get_note'])
     expect(await toolNames(TOKENS.apporteur)).toEqual(['search', 'list_prospects'])
   })
 

@@ -8,6 +8,10 @@ export const ACCESS = {
   /** Clients et projets en lecture (finance en lecture seule). */
   clients: ['admin', 'membre', 'finance'],
   projects: ['admin', 'membre', 'finance'],
+  /** Entrées (réunions, retours) : RLS inputs_select (0004), admin et membre seulement. */
+  inputs: ['admin', 'membre'],
+  /** Notes : RLS notes_select (0020), lues par ceux qui lisent l'équipe (admin, membre, finance). */
+  notes: ['admin', 'membre', 'finance'],
   /** Tickets et tâches : lecture et écriture. */
   work: ['admin', 'membre'],
   /** Devis, factures et chiffres. */

@@ -2,6 +2,7 @@
 import { z } from 'zod'
 import type { MemberRole } from '../../../../src/shared/types.js'
 import { financeSummaryTool, getProjectTool, listMyTasksTool, listProjectsTool, listProspectsTool, searchTool } from './read.js'
+import { getInputTool, getNoteTool, listInputsTool, listNotesTool } from './inputs.js'
 import { createTaskTool, updateTaskTool } from './tasks.js'
 import type { McpTool } from './types.js'
 
@@ -14,6 +15,10 @@ export const MCP_TOOLS: readonly McpTool[] = [
   updateTaskTool,
   financeSummaryTool,
   listProspectsTool,
+  listInputsTool,
+  getInputTool,
+  listNotesTool,
+  getNoteTool,
 ] as readonly McpTool[]
 
 export function findTool(name: string): McpTool | undefined {
