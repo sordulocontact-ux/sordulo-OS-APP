@@ -43,7 +43,10 @@
  * - `endNotification(id?)` : fin anticipée (bouton cliqué, fermeture). Avec un id : seulement si c'est
  *   elle qui s'affiche, sinon la retire de la file. Le contrôleur exécute l'action du bouton lui-même.
  * - `setHover(hover)` : au survol, le temps restant de la notification est mis en pause ; à la sortie,
- *   il reprend (au moins 300 ms).
+ *   il reprend (au moins 300 ms). Sous le curseur, rien ne remplace la vue ouverte (les sessions, la musique…) :
+ *   les notifications ordinaires attendent la sortie du curseur (puis 450 ms) ; seules les interruptions et les
+ *   demandes passent. Une notification passée (croix, Échap) laisse donc la place aux sessions, sans qu'une
+ *   suivante surgisse dessous (demande de Sacha, 01/12).
  * - `requestAsk(ask)` : demande d'autorisation, en file comme interruption ; affichée en `agentAsk`,
  *   avec `askPosition` « 1 sur N » quand d'autres interruptions attendent derrière.
  *   Sans le curseur (ni le clavier) sur l'île pendant ASK_IDLE_MS, elle est mise de côté : l'île revient à
@@ -180,7 +183,8 @@ function sameSnapshot(a: IslandSnapshot, b: IslandSnapshot): boolean {
     a.askPosition?.index === b.askPosition?.index &&
     a.askPosition?.total === b.askPosition?.total &&
     a.focusMode === b.focusMode &&
-    a.choice === b.choice
+    a.choice === b.choice &&
+    a.heldByHover === b.heldByHover
   )
 }
 
@@ -349,6 +353,9 @@ export class IslandCoordinator {
     if (hover === this.hovered) return
     this.hovered = hover
     const current = this.current
+    // Sortie du curseur : les notifications retenues pendant le survol repartent.
+    if (!hover && current === null && this.queue.length > 0) this.schedulePump()
+    this.commit()
     if (current?.type === 'ask' || current?.type === 'choice') {
       this.stopIdle(current)
       if (!hover) this.startIdle(current)
@@ -563,6 +570,8 @@ export class IslandCoordinator {
       if (entry) this.display(entry)
       return
     }
+    // Sous le curseur : les notifications ordinaires attendent sa sortie (setHover).
+    if (this.hovered) return
     if (this.queue.length > DIGEST_THRESHOLD) {
       const titles = this.queue.splice(0).flatMap((entry) => (entry.type === 'notification' ? entry.sources : []))
       this.display({
@@ -669,6 +678,7 @@ export class IslandCoordinator {
       askPosition: waiting > 0 ? Object.freeze({ index: 1, total: waiting + 1 }) : null,
       focusMode: this.focusMode,
       choice: current?.type === 'choice' ? current.entry.choice : null,
+      heldByHover: this.hovered && current === null && this.queue.length > 0,
     })
   }
 

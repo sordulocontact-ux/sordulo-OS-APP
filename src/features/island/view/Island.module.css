@@ -1544,6 +1544,50 @@
   text-overflow: ellipsis;
 }
 
+/* Croix « Passer » : place réservée (rien ne bouge au survol), visible au survol de l'île et au clavier */
+.notifSkip {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: var(--island-control-height-sm);
+  height: var(--island-control-height-sm);
+  margin-left: calc(-1 * var(--island-space-6));
+  margin-right: calc(-1 * var(--island-space-6));
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--island-muted);
+  cursor: pointer;
+  opacity: 0;
+  transition:
+    opacity var(--island-duration-zone) ease,
+    background-color var(--island-duration-zone) ease,
+    color var(--island-duration-zone) ease,
+    transform var(--island-duration-press) ease;
+}
+
+.notifSkip .ico {
+  width: var(--island-size-14);
+  height: var(--island-size-14);
+}
+
+.root[data-hover='true'] .notifSkip,
+.notifSkip:focus-visible {
+  opacity: 1;
+}
+
+.notifSkip:active {
+  transform: scale(0.9);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .notifSkip:hover {
+    background: var(--island-ghost);
+    color: var(--island-text);
+  }
+}
+
 .notifProgress {
   position: absolute;
   left: var(--island-space-14);

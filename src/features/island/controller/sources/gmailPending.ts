@@ -132,10 +132,17 @@ export function hasCall(snapshot: Pick<IslandSnapshot, 'primary' | 'background'>
 
 /**
  * L'île est au repos : aucune notification affichée (la file se vide toute seule tant que rien n'est affiché),
- * aucune demande, aucun état du contrôleur, pas d'appel (le mode concentration y met des notifications de côté).
+ * aucune demande, aucun état du contrôleur, pas d'appel (le mode concentration y met des notifications de côté),
+ * et rien qui attend la sortie du curseur (une notification retenue n'est pas « partie sans réponse »).
  */
 export function islandIsIdle(snapshot: IslandSnapshot): boolean {
-  return snapshot.notification === null && snapshot.ask === null && !OVERLAY_STATES.has(snapshot.state) && !hasCall(snapshot)
+  return (
+    snapshot.notification === null &&
+    snapshot.ask === null &&
+    !snapshot.heldByHover &&
+    !OVERLAY_STATES.has(snapshot.state) &&
+    !hasCall(snapshot)
+  )
 }
 
 /** Moment calme : île au repos, aucune demande Claude en attente (même mise de côté), entre 9 h et 19 h. */

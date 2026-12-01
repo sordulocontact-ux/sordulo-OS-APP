@@ -267,6 +267,8 @@ export type IslandIconName =
   | 'folder'
   /** Enveloppe : mail d'un client (Gmail). */
   | 'mail'
+  /** Croix : passer la notification affichée. */
+  | 'close'
 
 /** Couleur d'accent d'une notification ou d'une progression ; chaque valeur correspond à un token `--island-*`. */
 export type IslandTone = 'neutral' | 'success' | 'alert' | 'danger' | 'info' | 'claude' | 'analysis' | 'call'
@@ -468,4 +470,6 @@ export interface IslandSnapshot {
   focusMode: boolean
   /** Décision affichée (state === 'choice'). */
   choice: IslandChoice | null
+  /** Des notifications attendent que le curseur quitte l'île (rien ne s'affiche sous le curseur). */
+  heldByHover: boolean
 }

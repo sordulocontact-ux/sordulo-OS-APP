@@ -1,6 +1,6 @@
 /**
- * Notification : icône ou avatar, titre, sous-titre, bouton (et un deuxième, `secondary`, à sa gauche), barre de
- * temps (pause au survol), et la ligne d'appel au-dessus pendant un appel (notifCall : icône, onde et minuteur
+ * Notification : icône ou avatar, titre, sous-titre, bouton (et un deuxième, `secondary`, à sa gauche), croix
+ * « Passer » (visible au survol et au clavier, place toujours réservée), barre de temps (pause au survol), et la ligne d'appel au-dessus pendant un appel (notifCall : icône, onde et minuteur
  * partagés). Avec deux boutons, la forme s'élargit (NOTIF_SECONDARY) : titre et sous-titre restent lisibles.
  */
 import { Fragment, type CSSProperties } from 'react'
@@ -13,6 +13,9 @@ import styles from '../Island.module.css'
 import { Layer } from '../Layer'
 import { toneStyle } from '../tone'
 import type { BaseLayerProps } from './CallLayers'
+
+/** Bouton « Passer » : ferme seulement, sans l'action de la notification. */
+const DISMISS: NotificationAction = { type: 'dismiss' }
 
 function NotifVisual({ notification }: { notification: IslandNotification }) {
   const { visual } = notification
@@ -101,6 +104,16 @@ export function NotifLayer({
               {shown.button}
             </button>
           )}
+          {/* Passer : sans attendre la fin (le survol met le temps en pause), l'île revient à ses sessions. */}
+          <button
+            type="button"
+            className={styles.notifSkip}
+            onClick={() => onNotificationAction(shown, DISMISS)}
+            aria-label="Passer la notification"
+            title="Passer (Échap)"
+          >
+            <IslandIcon name="close" />
+          </button>
           <span className={styles.notifProgress} aria-hidden="true" />
         </Fragment>
       )}

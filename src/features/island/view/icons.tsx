@@ -9,6 +9,8 @@ import styles from './Island.module.css'
 
 function IconPaths({ name }: { name: IslandIconName }) {
   switch (name) {
+    case 'close':
+      return <path d="M7 7l10 10M17 7L7 17" />
     case 'check':
       return <path className={styles.check} d="M6 12.5l4 4 8-9" />
     case 'euro':

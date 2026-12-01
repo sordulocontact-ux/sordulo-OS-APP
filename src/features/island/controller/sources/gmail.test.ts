@@ -5,6 +5,7 @@ import type { GoogleAccountConnection } from '../../../../lib/google'
 import type { CreateWrittenInputRequest } from '../../../../shared/api-contract'
 import type { GoogleAccess } from '../../../../shared/desktop-contract'
 import type { IslandNotification, NotificationAction } from '../../types'
+import { NEXT_IN_QUEUE_DELAY_MS } from '../../coordinator/coordinator'
 import { flush, setupRuntime } from '../testUtils'
 import {
   ATTACHMENT_MAX_BYTES,
@@ -134,6 +135,17 @@ function setup(options: { row?: GoogleAccountConnection | null; messages?: Gmail
     },
     pending: () => storage.get(pendingStorageKey('u-1')) ?? null,
   }
+}
+
+/**
+ * Sous le curseur, l'île ne montre pas de nouvelle notification (elle attend sa sortie) : le curseur sort le temps
+ * que la relance s'affiche, puis revient dessus pour la garder affichée.
+ */
+async function showUnderCursor(t: ReturnType<typeof setup>): Promise<void> {
+  t.coordinator.setHover(false)
+  t.clock.advance(NEXT_IN_QUEUE_DELAY_MS)
+  await flush()
+  t.coordinator.setHover(true)
 }
 
 function last(t: ReturnType<typeof setup>, kind: string): IslandNotification {
@@ -377,6 +389,7 @@ describe('source « gmail » : relance unique', () => {
     await t.advance(REMINDER_DELAY_MS - 3 * CONNECTION_CHECK_MS)
     expect(t.kinds()).not.toContain('mailReminder')
     await t.advance(3 * CONNECTION_CHECK_MS)
+    await showUnderCursor(t)
     const reminder = last(t, 'mailReminder')
     expect(reminder).toMatchObject({ title: '2 mails clients pas encore traités', subtitle: 'Ibé', action: { type: 'showPendingMails' } })
     t.click(reminder)
@@ -402,6 +415,7 @@ describe('source « gmail » : relance unique', () => {
     await t.advance(CONNECTION_CHECK_MS)
     t.coordinator.setHover(true)
     await t.advance(REMINDER_DELAY_MS + CONNECTION_CHECK_MS)
+    await showUnderCursor(t)
     t.click(last(t, 'mailReminder'))
     await flush()
     expect(t.kinds().filter((k) => k === 'mailFeedback')).toHaveLength(2)
@@ -464,6 +478,7 @@ describe('source « gmail » : relance unique', () => {
     expect(t.notifications()).toEqual([])
     t.coordinator.setHover(true)
     await t.advance(REMINDER_DELAY_MS + 2 * CONNECTION_CHECK_MS)
+    await showUnderCursor(t)
     t.click(last(t, 'mailReminder'))
     await flush()
     expect(last(t, 'mailFeedback').action).toEqual({ type: 'analyzeMail', messageId: 'g-1@ibe.fr' })

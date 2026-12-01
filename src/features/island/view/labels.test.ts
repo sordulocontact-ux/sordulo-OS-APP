@@ -17,6 +17,7 @@ const snap = (over: Partial<IslandSnapshot>): IslandSnapshot => ({
   askPosition: null,
   focusMode: false,
   choice: null,
+  heldByHover: false,
   ...over,
 })
 
