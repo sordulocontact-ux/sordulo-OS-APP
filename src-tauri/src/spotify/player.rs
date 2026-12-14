@@ -69,6 +69,14 @@ struct MeReply {
     product: Option<String>,
 }
 
+/// Premium d'après `product`. Champ absent = Premium : depuis mars 2026, Spotify ne donne plus `product`
+/// aux apps de l'offre « Personal » (ex-« Development Mode »), celle que chacun crée pour son Client ID, et
+/// ces apps ne marchent qu'avec un compte Premium. Si une commande est quand même refusée pour Premium,
+/// `spotify::command` marque le compte comme gratuit.
+fn premium_of(product: Option<&str>) -> bool {
+    product.map_or(true, |p| p == "premium")
+}
+
 pub fn parse_profile(body: &str) -> Result<Profile, String> {
     let me: MeReply =
         serde_json::from_str(body).map_err(|e| format!("profil Spotify illisible : {e}"))?;
@@ -80,7 +88,7 @@ pub fn parse_profile(body: &str) -> Result<Profile, String> {
         .unwrap_or_else(|| "Compte Spotify".to_owned());
     Ok(Profile {
         account,
-        premium: me.product.as_deref() == Some("premium"),
+        premium: premium_of(me.product.as_deref()),
     })
 }
 
@@ -482,6 +490,20 @@ mod tests {
             }
         );
         assert_eq!(parse_profile("{}").unwrap().account, "Compte Spotify");
+        // Offre « Personal » (depuis mars 2026) : pas de `product`, l'app ne marche qu'avec Premium.
+        let p = parse_profile(r#"{"display_name":"Maël","id":"mael"}"#).unwrap();
+        assert_eq!(
+            p,
+            Profile {
+                account: "Maël".into(),
+                premium: true
+            }
+        );
+        assert!(
+            parse_profile(r#"{"id":"mael","product":null}"#)
+                .unwrap()
+                .premium
+        );
     }
 
     #[test]

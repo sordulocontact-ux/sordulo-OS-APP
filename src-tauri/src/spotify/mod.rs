@@ -24,7 +24,9 @@
 //!   429 respecté (`Retry-After`) ; erreur réseau : dernière lecture gardée 15 s. La pochette (https) est
 //!   téléchargée quand son URL change, AVANT de publier la lecture : `music.rs` l'a tout de suite.
 //! - Commandes (Premium) : précédent, suivant, lecture / pause sur l'appareil actif ; `open` ouvre l'app
-//!   Spotify (`spotify:`), sinon open.spotify.com.
+//!   Spotify (`spotify:`), sinon open.spotify.com. Premium vient de `product` du profil ; Spotify ne le
+//!   donne plus aux apps de l'offre « Personal » (mars 2026), Premium est alors supposé et un refus
+//!   `PREMIUM_REQUIRED` d'une commande marque le compte comme gratuit.
 //!
 //! Le client HTTP est bloquant : jamais appelé depuis un thread async (les commandes Tauri passent par
 //! `spawn_blocking`). Verrous : `inner` seul, jamais tenu pendant un appel réseau ni avec un verrou de
@@ -677,6 +679,7 @@ pub fn command(app: &AppHandle, command: MediaCommand) -> Result<(), String> {
     })
     .map_err(|e| match e {
         ApiError::PremiumRequired => {
+            mark_not_premium(app);
             "Spotify refuse la commande (compte Premium nécessaire).".to_owned()
         }
         ApiError::NoActiveDevice => "Aucun appareil Spotify actif.".to_owned(),
@@ -687,6 +690,28 @@ pub fn command(app: &AppHandle, command: MediaCommand) -> Result<(), String> {
     }
     state(app).wake(AFTER_COMMAND);
     Ok(())
+}
+
+/// Spotify refuse une commande faute de Premium : le compte passe en gratuit, l'île cache les boutons (le
+/// statut émis est reporté sur le compte par l'île). Sert quand `product` manque au profil (voir
+/// `player::parse_profile`) : Premium y est supposé.
+fn mark_not_premium(app: &AppHandle) {
+    let changed = {
+        let mut inner = state(app).lock();
+        let mut changed = false;
+        if let Some(account) = inner.account.as_mut().filter(|a| a.connection.premium) {
+            account.connection.premium = false;
+            changed = true;
+        }
+        if let Some(remote) = inner.remote.as_mut() {
+            remote.playback.can_control = false;
+        }
+        changed
+    };
+    if changed {
+        log::info!("Spotify : commande refusée faute de Premium, compte marqué gratuit");
+        emit_status(app);
+    }
 }
 
 /// Lecture / pause appliquée tout de suite à la dernière lecture connue (la relecture confirme ensuite).

@@ -113,7 +113,8 @@ pub fn classify(reply: &Reply, endpoint: Endpoint) -> ApiError {
     let (message, reason) = player::api_error(&reply.body);
     match (status, endpoint) {
         (401, _) => ApiError::Unauthorized,
-        (403, Endpoint::Command) => ApiError::PremiumRequired,
+        // Seule la raison dit si c'est Premium : une commande peut être refusée pour d'autres raisons
+        // (pas de morceau précédent, publicité, appareil qui n'accepte pas les commandes…).
         (403, _) if reason.as_deref() == Some("PREMIUM_REQUIRED") => ApiError::PremiumRequired,
         (404, Endpoint::Command) => ApiError::NoActiveDevice,
         _ => ApiError::Status(status, message.unwrap_or_default()),
@@ -367,6 +368,17 @@ mod tests {
                 Endpoint::Read
             ),
             ApiError::Status(403, "Forbidden".into())
+        );
+        // Commande refusée pour une autre raison que Premium : pas de « compte gratuit ».
+        assert_eq!(
+            classify(
+                &reply(
+                    403,
+                    r#"{"error":{"status":403,"message":"Player command failed: Restriction violated","reason":"UNKNOWN"}}"#
+                ),
+                Endpoint::Command
+            ),
+            ApiError::Status(403, "Player command failed: Restriction violated".into())
         );
         assert_eq!(
             classify(&reply(404, ""), Endpoint::Command),
