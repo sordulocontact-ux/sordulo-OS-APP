@@ -42,6 +42,8 @@ const POINTER_POLL: Duration = Duration::from_millis(16);
 const PLACE_EVERY_TICKS: u32 = 125;
 /// Après un replacement ou un changement d'échelle : nouvelle vérification après ~250 ms.
 const PLACE_SOON_TICKS: u32 = 15;
+/// Île devant les fenêtres ordinaires (`platform::keep_island_on_top`) : vérifiée toutes les ~250 ms.
+const ON_TOP_EVERY_TICKS: u32 = 15;
 
 /// Forme au repos en haut (px CSS), si le front n'a rien envoyé d'utilisable.
 pub(super) const DEFAULT_ALONG: f64 = 193.0;
@@ -212,6 +214,8 @@ struct Island {
     mode: Mode,
     last: PointerDecision,
     until_place: u32,
+    /// Tours avant la prochaine vérification de la pile des fenêtres.
+    until_on_top: u32,
     /// Profondeur de la forme au dernier glisser (px CSS) : garde la forme en place quand la fenêtre
     /// change de taille.
     depth: f64,
@@ -230,6 +234,7 @@ impl Island {
             // La fenêtre est créée en ignorant la souris.
             last: PointerDecision::default(),
             until_place: 0,
+            until_on_top: ON_TOP_EVERY_TICKS,
             depth: DEFAULT_DEPTH,
             clock: Instant::now(),
         }
@@ -266,6 +271,20 @@ impl Island {
             }
         };
         self.apply_decision(decision);
+        self.keep_on_top();
+    }
+
+    /// Windows laisse parfois l'île glisser sous des fenêtres ordinaires (Outlook, Teams…) tout en la
+    /// gardant « toujours au premier plan » : la remonter si besoin, quel que soit le mode.
+    fn keep_on_top(&mut self) {
+        if self.until_on_top > 0 {
+            self.until_on_top -= 1;
+            return;
+        }
+        self.until_on_top = ON_TOP_EVERY_TICKS;
+        if !is_hidden() {
+            platform::keep_island_on_top(&self.window);
+        }
     }
 
     fn apply_decision(&mut self, decision: PointerDecision) {

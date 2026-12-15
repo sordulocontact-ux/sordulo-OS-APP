@@ -396,6 +396,48 @@ pub fn prepare_island_window(window: &tauri::WebviewWindow) {
     }
 }
 
+/// Fenêtre posée au-dessus de l'île dans la pile des fenêtres (Windows), lue de la plus proche à la plus
+/// haute.
+#[cfg_attr(not(windows), allow(dead_code))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct StackedWindow {
+    pub visible: bool,
+    /// Fenêtre « toujours au premier plan » (WS_EX_TOPMOST).
+    pub topmost: bool,
+}
+
+/// Fonction pure : l'île doit-elle être remontée devant les autres fenêtres ?
+///
+/// Oui si elle a perdu le « toujours au premier plan », ou si une fenêtre ordinaire visible est passée
+/// au-dessus d'elle : Windows la laisse parfois glisser sous des fenêtres ordinaires tout en gardant le
+/// marqueur (vu le 15/12/2026 : Outlook et Teams devant l'île sur l'écran du haut). Les autres fenêtres
+/// « au premier plan » posées au-dessus d'elle sont laissées tranquilles, pour ne pas se battre avec elles.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn island_needs_raise(
+    island_topmost: bool,
+    above: impl IntoIterator<Item = StackedWindow>,
+) -> bool {
+    !island_topmost || above.into_iter().any(|w| w.visible && !w.topmost)
+}
+
+/// Garde l'île devant les fenêtres ordinaires et la remonte si besoin, sans la déplacer ni lui donner le
+/// focus (Windows : pile des fenêtres ; Mac : niveau au-dessus de la barre des menus). Appelable depuis
+/// n'importe quel thread : le thread de l'île l'appelle toutes les ~250 ms.
+pub fn keep_island_on_top(window: &tauri::WebviewWindow) {
+    #[cfg(windows)]
+    {
+        windows::keep_island_on_top(window)
+    }
+    #[cfg(target_os = "macos")]
+    {
+        macos::keep_island_on_top(window)
+    }
+    #[cfg(not(any(windows, target_os = "macos")))]
+    {
+        let _ = window;
+    }
+}
+
 /// Rend `path` exécutable (relais Claude Code copié par l'app). Sans effet sous Windows.
 pub fn make_executable(path: &Path) -> std::io::Result<()> {
     #[cfg(unix)]
@@ -554,6 +596,36 @@ mod tests {
             "https://accounts.google.com/o/oauth2/v2/auth?client_id=1-a.apps.googleusercontent.com\
              &redirect_uri=http%3A%2F%2F127.0.0.1%3A50123%2Fcallback&scope=openid%20email"
         ));
+    }
+
+    const ORDINAIRE: StackedWindow = StackedWindow {
+        visible: true,
+        topmost: false,
+    };
+    const PREMIER_PLAN: StackedWindow = StackedWindow {
+        visible: true,
+        topmost: true,
+    };
+    const CACHEE: StackedWindow = StackedWindow {
+        visible: false,
+        topmost: false,
+    };
+
+    #[test]
+    fn ile_remontee_sous_une_fenetre_ordinaire() {
+        // Cas du 15/12/2026 : Outlook et Teams devant l'île, toujours marquée « au premier plan ».
+        assert!(island_needs_raise(true, [PREMIER_PLAN, ORDINAIRE, ORDINAIRE]));
+        // Marqueur perdu, même tout en haut de la pile.
+        assert!(island_needs_raise(false, []));
+    }
+
+    #[test]
+    fn ile_laissee_a_sa_place() {
+        // Tout en haut, ou seulement sous d'autres fenêtres « au premier plan » : pas de bataille.
+        assert!(!island_needs_raise(true, []));
+        assert!(!island_needs_raise(true, [PREMIER_PLAN, PREMIER_PLAN]));
+        // Une fenêtre ordinaire cachée au-dessus ne compte pas.
+        assert!(!island_needs_raise(true, [CACHEE, PREMIER_PLAN]));
     }
 }
 

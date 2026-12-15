@@ -23,6 +23,11 @@
 //!   milieu de bord le plus proche du point projeté, avec un ressort (voir `motion`, calculs dans
 //!   `geometry`). « Replacer l'île en haut » (menu du soleil) : `request_top`.
 //!
+//! - Toujours devant les fenêtres ordinaires : le thread de l'île vérifie toutes les ~250 ms
+//!   (`platform::keep_island_on_top`) ; Windows la laisse parfois glisser sous Outlook ou Teams en la
+//!   gardant marquée « au premier plan », elle est alors remise en tête de ces fenêtres ; Mac : niveau
+//!   au-dessus de la barre des menus rétabli s'il a changé.
+//!
 //! - Masquable : case « Afficher l'île » du menu du soleil (`set_hidden`), mémorisée par le témoin
 //!   `island-hidden` (`app_config_dir()`). Masquée, plus rien ne la remontre (placement, propositions
 //!   automatiques d'appel) ; seuls la case, « Replacer l'île en haut » et un démarrage ou arrêt manuel de

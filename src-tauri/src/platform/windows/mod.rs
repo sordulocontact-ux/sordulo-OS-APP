@@ -21,6 +21,7 @@
 //! - `media`    : musique en cours, pochette et commandes (contrôles multimédias du système, WinRT).
 //! - `open_url` : ouverture d'une URL par l'app associée (`ShellExecuteW`, connecteur Spotify).
 //! - `output_tap` : écoute (loopback) du son de l'ordinateur pour l'analyse de la musique de l'île.
+//! - `zorder`   : garder l'île devant les fenêtres ordinaires (pile des fenêtres).
 
 mod activity;
 mod capture;
@@ -38,6 +39,7 @@ mod pages;
 mod recorder;
 mod timeline;
 mod url_scheme;
+mod zorder;
 
 pub use activity::{processes_playing_audio, visible_window_titles};
 pub use clipboard::copy_text;
@@ -50,3 +52,4 @@ pub use open_url::open_url;
 pub use output_tap::LoopbackTap;
 pub use recorder::WasapiRecorder;
 pub use url_scheme::register_url_scheme;
+pub use zorder::keep_island_on_top;

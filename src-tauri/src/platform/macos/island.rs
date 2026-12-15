@@ -12,7 +12,7 @@ use objc2::rc::Retained;
 use objc2::runtime::NSObjectProtocol;
 use objc2::sel;
 use objc2::MainThreadMarker;
-use objc2_app_kit::{NSMainMenuWindowLevel, NSScreen, NSWindow};
+use objc2_app_kit::{NSMainMenuWindowLevel, NSScreen, NSWindow, NSWindowLevel};
 
 use crate::platform::{CursorState, Notch};
 
@@ -96,5 +96,37 @@ pub fn raise_island_window(ns_window: *mut c_void) {
     // SAFETY : pointeur NSWindow vivant fourni par Tauri (`WebviewWindow::ns_window`), utilisé sur le
     // thread principal, sans en prendre possession.
     let window = unsafe { &*ns_window.cast::<NSWindow>() };
-    window.setLevel(NSMainMenuWindowLevel + 1);
+    window.setLevel(island_level());
+}
+
+/// Niveau de la fenêtre de l'île : juste au-dessus de la barre des menus.
+fn island_level() -> NSWindowLevel {
+    NSMainMenuWindowLevel + 1
+}
+
+/// Rétablit le niveau de l'île s'il a changé (pendant de la pile des fenêtres de Windows, voir
+/// `platform::keep_island_on_top`). Appelable depuis n'importe quel thread : la lecture et le changement
+/// sont faits sur le thread principal.
+pub fn keep_island_on_top(window: &tauri::WebviewWindow) {
+    let island = window.clone();
+    let queued = window.run_on_main_thread(move || {
+        let ns_window = match island.ns_window() {
+            Ok(ns_window) if !ns_window.is_null() => ns_window,
+            Ok(_) => return,
+            Err(e) => {
+                log::debug!("niveau de l'île illisible : {e}");
+                return;
+            }
+        };
+        // SAFETY : pointeur NSWindow vivant fourni par Tauri, utilisé sur le thread principal (closure de
+        // `run_on_main_thread`), sans en prendre possession.
+        let window = unsafe { &*ns_window.cast::<NSWindow>() };
+        if window.level() != island_level() {
+            window.setLevel(island_level());
+            log::info!("île : niveau rétabli au-dessus de la barre des menus");
+        }
+    });
+    if let Err(e) = queued {
+        log::debug!("vérification du niveau de l'île impossible : {e}");
+    }
 }

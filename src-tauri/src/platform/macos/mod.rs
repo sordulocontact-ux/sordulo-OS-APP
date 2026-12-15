@@ -41,7 +41,7 @@ mod timeline;
 pub use recorder::WasapiRecorder as CoreAudioRecorder;
 
 pub use editor::{editor_storage_file, open_in_editor};
-pub use island::{cursor_state, primary_notch, raise_island_window};
+pub use island::{cursor_state, keep_island_on_top, primary_notch, raise_island_window};
 pub use media::{media_command, now_playing, now_playing_artwork};
 pub use media_remote::shutdown as stop_media;
 pub use open_url::open_url;
